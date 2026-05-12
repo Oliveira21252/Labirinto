@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Labirinto do Prazer</title>
+    <style>
+        :root {
+            --bg-color: #F9F9F7;
+            --surface-color: #FFFFFF;
+            --text-color: #2C2C2C;
+            --text-muted: #888888;
+            --accent-color: #BFA05D;
+            --border-color: #E0E0E0;
+            --path-color: #E8E8E8;
+            --error-color: #D9534F;
+        }
+
+        * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Playfair Display', 'Segoe UI', serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+        }
+
+        header {
+            text-align: center;
+            padding: 30px 20px 0;
+            width: 100%;
+        }
+
+        h1 {
+            color: var(--text-color);
+            font-weight: 400;
+            letter-spacing: 4px;
+            font-size: 2.2rem;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        .stats-container {
+            display: flex;
+            gap: 30px;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 1.2rem;
+            color: var(--text-muted);
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        #timer {
+            font-weight: bold;
+            color: var(--accent-color);
+            transition: color 0.3s;
+        }
+
+        #timer.urgent {
+            color: var(--error-color);
+            animation: pulse 0.5s infinite;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        #game-container {
+            position: relative;
+            width: 95%;
+            max-width: 900px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            padding-bottom: 50px;
+        }
+
+        #labyrinth-svg {
+            width: 100%;
+            height: auto;
+            background-color: var(--surface-color);
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+        }
+
+        .maze-path {
+            stroke: var(--path-color);
+            stroke-width: 12;
+            fill: none;
+            stroke-linecap: round;
+            pointer-events: none;
+            transition: stroke 0.3s, stroke-width 0.3s;
+        }
+
+        .maze-bg-path {
+            stroke: #F0F0F0;
+            stroke-width: 10;
+            fill: none;
+            stroke-linecap: round;
+            pointer-events: none;
+        }
+
+        .pot-outline {
+            fill: var(--surface-color);
+            stroke-width: 3;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .pot-label {
+            fill: var(--text-muted);
+            font-size: 12px;
+            font-family: 'Segoe UI', sans-serif;
+            text-anchor: middle;
+            pointer-events: none;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .pot-inner-ball { pointer-events: none; }
+
+        .drop-zone {
+            position: absolute;
+            border-radius: 50%;
+            z-index: 10;
+            border: 2px dashed transparent;
+            transition: all 0.3s ease;
+            background: rgba(255,255,255,0.5);
+        }
+        .drop-zone.highlight { border-color: var(--accent-color); background: rgba(191, 160, 93, 0.1); transform: scale(1.1); }
+        .drop-zone.wrong { border-color: var(--error-color); background: rgba(217, 83, 79, 0.1); }
+
+        /* Área das Bolinhas e Botão */
+        #bottom-section {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        #balls-area {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background: var(--surface-color);
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            min-height: 80px;
+            width: 100%;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+        }
+
+        .ball {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s, opacity 0.3s;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.15), inset -2px -2px 3px rgba(0,0,0,0.1);
+            position: relative;
+            z-index: 20;
+        }
+        .ball:hover { transform: scale(1.1); }
+        .ball.dragging { opacity: 0.5; transform: scale(0.9); }
+        .ball.selected { box-shadow: 0 0 0 4px var(--accent-color), 0 0 15px rgba(191, 160, 93, 0.3); transform: scale(1.1); }
+        .ball.placed { display: none; }
+
+        #start-btn {
+            padding: 25px 80px;
+            font-family: 'Playfair Display', serif;
+            font-size: 1.8rem;
+            background-color: var(--accent-color);
+            color: #fff;
+            border: none;
+            border-radius: 60px;
+            cursor: pointer;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            transition: all 0.3s;
+            box-shadow: 0 15px 30px rgba(191, 160, 93, 0.4);
+            z-index: 50;
+        }
+        #start-btn:hover { background-color: var(--text-color); transform: translateY(-5px); box-shadow: 0 20px 40px rgba(0,0,0,0.2); }
+        #start-btn:disabled { background-color: #ccc; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        @keyframes pulse-btn {
+            0% { box-shadow: 0 0 0 0 rgba(191, 160, 93, 0.7); }
+            70% { box-shadow: 0 0 0 25px rgba(191, 160, 93, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(191, 160, 93, 0); }
+        }
+        #start-btn:not(:disabled) { animation: pulse-btn 2s infinite; }
+
+        /* Modal */
+        #modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.9); backdrop-filter: blur(10px);
+            display: none; justify-content: center; align-items: center;
+            z-index: 1000; opacity: 0; transition: opacity 0.5s ease;
+        }
+        #modal-overlay.active { display: flex; opacity: 1; }
+        
+        #reward-card {
+            background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 16px;
+            width: 90%; max-width: 500px; overflow: hidden;
+            transform: scale(0.8) translateY(20px); transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.1); display: flex; flex-direction: column;
+        }
+        #modal-overlay.active #reward-card { transform: scale(1) translateY(0); }
+        
+        .card-image-container {
+            width: 100%; background: #f2f2f2; display: flex; justify-content: center;
+            align-items: center; padding: 20px; border-bottom: 1px solid var(--border-color);
+        }
+        .card-image { max-width: 100%; max-height: 45vh; object-fit: contain; border-radius: 8px; }
+
+        .card-content { padding: 30px; overflow-y: auto; }
+        .card-content h2 { color: var(--text-color); margin-bottom: 15px; font-size: 1.8rem; font-weight: 400; border-bottom: 1px solid var(--border-color); padding-bottom: 15px; }
+        .card-content p { line-height: 1.6; margin-bottom: 15px; font-family: 'Segoe UI', sans-serif; font-size: 0.95rem; color: #555; }
+        .card-info { background: #FAFAFA; padding: 20px; border-radius: 8px; font-family: 'Segoe UI', sans-serif; font-size: 0.9rem; color: #555; border-left: 3px solid var(--accent-color); }
+        .card-info strong { color: var(--accent-color); }
+        
+        #close-modal { display: block; width: calc(100% - 60px); padding: 15px; margin: 20px 30px 30px 30px; background: var(--accent-color); border: none; color: #fff; font-weight: bold; font-size: 1rem; cursor: pointer; transition: all 0.3s; text-transform: uppercase; letter-spacing: 2px; border-radius: 50px; }
+        #close-modal:hover { background: #000; color: #fff; }
+
+        /* Confetti */
+        #confetti-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 999; }
+        .confetti { position: absolute; width: 10px; height: 10px; top: -10px; animation: fall linear forwards; }
+        @keyframes fall { to { transform: translateY(100vh) rotate(720deg); } }
+        @keyframes shake { 10%, 90% { transform: translate3d(-1px, 0, 0); } 20%, 80% { transform: translate3d(2px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-4px, 0, 0); } 40%, 60% { transform: translate3d(4px, 0, 0); } }
+        .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Labirinto do Prazer</h1>
+        <div class="stats-container">
+            <div>Tempo: <span id="timer">20</span>s</div>
+            <div>Acertos: <span id="score">0</span>/4</div>
+        </div>
+    </header>
+
+    <div id="game-container">
+        <div style="position: relative; width: 100%;">
+            <svg id="labyrinth-svg" viewBox="0 0 800 600"></svg>
+        </div>
+        
+        <div id="bottom-section">
+            <button id="start-btn">Iniciar Rodada</button>
+            <div id="balls-area"></div>
+        </div>
+    </div>
+
+    <div id="modal-overlay">
+        <div id="reward-card">
+            <div class="card-image-container">
+                <img id="card-img" class="card-image" src="" alt="Recompensa">
+            </div>
+            <div class="card-content">
+                <h2 id="card-title"></h2>
+                <p id="card-desc"></p>
+                <div id="card-info" class="card-info"></div>
+            </div>
+            <button id="close-modal">Jogar Novamente</button>
+        </div>
+    </div>
+    <div id="confetti-container"></div>
+
+    <script>
+        // Banco de Dados
+        const cardsData = [
+            {"id": 160,"title": "A braçada profunda e lenta","image": "https://i.postimg.cc/rsXy3K4Y/AP2.jpg","description": "Quer que ela sinta cada centímetro de você? Aposte na penetração profunda e lenta, onde a pressa não tem lugar.<br><br>","info": {"Dica:": "<strong> Como fazer:</strong><br>  Entre completamente e deslize para fora na metade da sua velocidade normal. <br><br><strong>   Dica extra: O truque: </strong><br>    Um gemido grave no ouvido dela a cada movimento cria uma vibração que percorre o corpo todo. <br><br><strong> Atenção: </strong><br> Evite estocadas bruscas. Bater de forma abrupta no colo do útero corta o clima instantaneamente."},"category": "positions"},
+            {"id": 161,"title": "A Pausa","image": "https://i.postimg.cc/L6gGQ2Bc/AP3.jpg","description": "Assim que ela começar a gemer, aplique a Pausa. A quietude a deixa desesperada.<br><br>","info": {"Dica:": "<strong> Ação: </strong><br>   Mantenha o pênis dentro dela imóvel por três segundos completos, no meio da penetração.<br><br><strong>  O truque: </strong><br>   Contraia o músculo pubococcígeo para fazer seu pênis pulsar dentro dela sem se mexer.<br><br><strong> Regra de ouro: </strong><br> Retire-se durante a pausa. Permanecer dentro mantém a tensão."},"category": "positions"},
+            {"id": 162,"title": "O Grind & Glide","image": "https://i.postimg.cc/Y0rYGr2p/AP4.jpg","description": "Combine penetrações profundas com fricção clitoriana. Essa é a técnica Grind & Glide, perfeita para quando ela precisa de contato externo.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br>  Insira completamente, faça uma pausa e, em seguida, esfregue no clitóris dela antes de deslizar lentamente para fora. <br><br><strong>  O truque: </strong><br>Pressione seu peito contra o dela enquanto desliza e se movimenta com força para que ela sinta as batidas do seu coração a cada movimento.<br><br><strong>Não faça: </strong><br>   Levante ligeiramente os quadris para fora do osso púbico dela. Isso interrompe o contato com o clitóris e quebra o ritmo."},"category": "positions"},
+            {"id": 163,"title": "A Sustentação até o Fundo","image": "https://i.postimg.cc/tT27chyX/AP5.jpg","description": "Se você quer atingir o ponto mais profundo dela e fazê-la sentir cada centímetro, use a posição 'Retenção de baixo para cima'<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br>  Empurre até o fundo e mantenha imóvel, aplicando uma leve pressão no ponto A dela. <br><br><strong>  O truque: </strong><br>   Quando ela inclinar os quadris ao máximo, acompanhe o movimento em vez de resistir. Essa pequena mudança transforma a pressão em prazer.<br><br><strong> Não: </strong><br> Empurre mais fundo depois de atingir o fundo. Pressão é bom. Movimentos bruscos não são."},"category": "positions"},
+            {"id": 164,"title": "A estimulação do ponto G","image": "https://i.postimg.cc/HnMnkFX5/AP6.jpg","description": "Esqueça as penetrações longas. O Estimulador de ponto G utiliza toques curtos e firmes, ideais quando ela precisa de uma estimulação intensa e direcionada.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br> Direcione seu pênis para cima, em direção ao umbigo dela, e estimule repetidamente a mesma área do ponto G. <br><br><strong>  O truque: </strong><br>   Entre os toques, deixe a ponta do seu vibrador repousar contra o ponto G dela por meio segundo . Essa micropausa permite que as terminações nervosas se recuperem, para que cada toque atinja um tecido fresco e sensível, em vez de pele dormente. <br><br><strong> Não</strong><br>   use movimentos longos. A técnica de toque funciona porque é curta, rápida e precisa."},"category": "positions"},
+            {"id": 165,"title": "O Balanço do Clitóris ao Colo do Útero","image": "https://i.postimg.cc/rsTX5H7K/AP7.jpg","description": "Estimule o clitóris e o colo do útero dela com um movimento suave usando o balanço do clitóris ao colo do útero, ideal para quando você quiser atingir todos os seus pontos sensíveis.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br>  Mantenha a penetração superficial, incline-se para a frente para atingir o clitóris dela, incline-se mais profundamente para atingir o colo do útero. <br><br><strong>  O truque: </strong><br>   Sincronize seu balanço com a respiração dela. Incline-se para a frente na expiração dela, aprofunde-se na inspiração. Os músculos dela farão metade do trabalho. <br><br><strong> Regra de ouro: </strong><br>Não apresse o movimento. A lentidão permite que ela sinta as duas áreas sensíveis separadamente."},"category": "positions"},
+            {"id": 166,"title": "O Ponto Ideal na Profundidade Média","image": "https://i.postimg.cc/K8wWnVMK/AP8.jpg","description": "Nem sempre mais fundo é melhor. O ponto ideal de profundidade média é quando a vagina dela te aperta com mais força bem no meio.<br><br>","info": {"Dica:": "<strong> Movimento: </strong><br>   Empurre para dentro e para fora, mantendo a meia profundidade o tempo todo, nunca indo mais raso ou mais fundo a cada movimento. <br><br><strong>  O truque: </strong><br>Depois de encontrar o ponto certo, conte as pulsações pélvicas dela. Se ela contrair mais de três vezes em dez segundos, acelere um pouco. Essa contração é o corpo dela implorando. <br><br><strong> Regra de ouro: </strong><br>Não se deixe levar pela tentação de penetrar mais fundo quando ela gemer. Esse gemido vem do ponto intermediário da penetração, não é um sinal para se aprofundar ainda mais."},"category": "positions"},
+            {"id": 167,"title": "O Impulso com Trava na Raiz","image": "https://i.postimg.cc/7Yc9czZr/AP9.jpg","description": "Quer uma sensação intensa? O Empuxo de travamento da raiz vai de vazio a cheio em um segundo.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br>  Empurre para fora até que apenas a ponta permaneça dentro, depois empurre de volta para dentro completamente em um movimento rápido e controlado. <br><br><strong>  O truque: </strong><br>   Pouco antes de voltar a penetrar, incline a pélvis um pouco mais para trás. Esse pequeno recuo cria um efeito de vácuo dentro dela, fazendo com que a reentrada pareça duas vezes mais intensa para ambos. <br><br><strong> Regra de ouro: </strong><br>Não faça isso a cada movimento. Use três ou quatro vezes por sessão, como uma surpresa. Somente se ela estiver bem aquecida!"},"category": "positions"},
+            {"id": 168,"title": "A combinação pulso-impulso","image": "https://i.postimg.cc/Fs2bGQDP/AP10.jpg","description": "Quando ela está perto, mas precisa de velocidades alternadas para virar, a combinação impulso pulsado resolve o problema.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br>  Duas bombeadas rápidas, uma empurrada lenta. Repita o padrão como uma batida cardíaca. <br><br><strong>  O truque: </strong><br>mude para três movimentos rápidos e um lento quando ela estiver perto do orgasmo. <br><br><strong> Regra de ouro: </strong><br>   Não faça os movimentos rápidos de forma descuidada. Precisão é mais importante que velocidade."},"category": "positions"},
+            {"id": 169,"title": "O Pênis Interno","image": "https://i.postimg.cc/CLD731Zt/AP11.jpg","description": "Use o Galo Interno quando ela estiver excitada e você quiser provocá-la sem penetrar fundo.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br>  Use movimentos curtos e superficiais, inclinando-se ligeiramente para cima, permitindo que seu pênis se mova para cima e para baixo contra a entrada dela a cada movimento. <br><br><strong>  O truque: </strong><br>   Mantenha os movimentos firmes e controlados. Esse pequeno movimento de vai e vem, combinado com o deslizamento ascendente, cria uma pressão constante e provocante da qual ela não consegue escapar. <br><br><strong> Regra de ouro: </strong><br>Não faça: Não retire o pênis muito da posição nem penetre fundo demais. No momento em que você perde esse contato superficial, perde a estimulação que sustenta esse movimento."},"category": "positions"},
+            {"id": 170,"title": "Impulso com golpes de ¾","image": "https://i.postimg.cc/MH1BFnsN/AP12.jpg","description": "Mantenha-a sempre satisfeita e a excitação dela nunca diminuirá . É para isso que o Impulso com ¾ golpes foi desenvolvido.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br>  Mantenha o pênis pelo menos 75% dentro da vagina o tempo todo , mesmo durante o movimento de 'saída'.<br><br><strong>  O truque: </strong><br>Combine isso com o Grind fazendo o grind no final de cada movimento de ¾ . .<br><br><strong> Regra de ouro: </strong><br>   Não faça isso: Retire completamente. Essa sensação de vazio reinicia a excitação dela e você perde o progresso."},"category": "positions"},
+            {"id": 171,"title": "Massagem em camadas no clitóris com estimulação límbica","image": "https://i.postimg.cc/fLNDvk9k/GGP1.jpg","description": "Transforme a massagem no clitóris em uma experiência mágica para o corpo todo. Não se limite a trabalhar o corpo dela, estimule também o seu cérebro emocional. O sistema límbico adora estímulos sensoriais, conexão e fantasia.<br><br>","info": {"Dica:": "<strong> Sensorial:</strong><br>   Combine a massagem no clitóris com aroma e som ; pense em iluminação aconchegante, música lenta e um toque de baunilha no ar. . <br><br><strong>  Emocional: : </strong><br> Olhe nos olhos dela, sussurre o que você ama nela e mantenha essa conexão viva enquanto suas mãos se movem. <br><br><strong> Psicológica: </strong><br>   Misture fantasia com toque, converse com ela sobre o que você está fazendo ou crie um cenário sensual enquanto brincam."},"category": "orgasms"},
+            {"id": 172,"title": "Interrompa a excitação para sequestrar o ciclo de dopamina dela","image": "https://i.postimg.cc/gct1zn2J/GGP2.jpg","description": "Você não está torturando ela, você está tocando a mente dela como uma sinfonia. Cada vez que você diminui o ritmo no meio do clímax, você está aumentando a dopamina, a tensão e o desejo até que o orgasmo dela chegue como um trovão.<br><br>","info": {"Dica:": "<strong> Construção: </strong><br> Use sua técnica favorita de massagem no clitóris até que ela esteja gemendo, com os quadris se movendo e implorando por mais. Esse é o seu sinal, ela está perto do clímax. <br><br><strong>Retirada: </strong><br>Diminua o ritmo ou mude para um toque mais suave; permaneça por perto o suficiente para mantê-la vibrando, mas sem chegar ao ápice. <br><br><strong> Liberação: </strong><br>   Após 1 a 3 rodadas de provocações, vá com tudo, pressão constante, sem piedade. O corpo dela explodirá com todo esse prazer deliciosamente retardado."},"category": "orgasms"},
+            {"id": 173,"title": "A Provocação Triangular","image": "https://i.postimg.cc/D0qs3ybX/Triangulo.jpg","description": "Pense em geometria, mas dê um toque sensual. Você está traçando um triângulo sobre as zonas de prazer dela, o clitóris e os pequenos lábios, para provocar, circular e aumentar a excitação dela, uma linha de cada vez.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br>  Inicie no clitóris e deslize por um dos lábios internos em direção à entrada vaginal. Atravesse suavemente para o outro lado e suba, retornando ao ponto de partida. Mantenha o movimento fluido e hipnótico, como se estivesse desenhando um mapa do prazer feito para derretê-la. <br><br><strong>Dica:</strong><br> Ajuste a pressão para intensificar a sensação ou diminua o ritmo para prolongar o momento. A cada vez que você se afasta do clitóris, a vontade de voltar aumenta. Mantenha-a nessa expectativa até que ela implore pelo seu toque definitivo. <br><br><strong>O pulo do gato: </strong><br>    Não complete o triângulo. Pare na metade do caminho de subida. Quebrar o padrão cria uma necessidade mental de conclusão. Essa ansiedade pelo 'fim' é o que transforma a expectativa em pura excitação."},"category": "orgasms"},
+            {"id": 174,"title": "O Despertar dos Três Dedos: O Movimento que Acende o Fogo Antes do Êxtase","image": "https://i.postimg.cc/VvT9mHKR/3Pontos.jpg","description": "Movimento perfeito para aquecer o corpo antes de uma massagem no clitóris: amplo, lento e provocante. Você ainda não está focando em nada; está apenas despertando o corpo dela e estimulando a circulação sanguínea nas áreas importantes.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br> Junte os dedos indicador, médio e anelar , mantendo-os esticados, e faça movimentos circulares lentos ou longos sobre a vulva dela. Deixe o dedo médio roçar o clitóris enquanto você se move; pense em uma cobertura completa, não em um foco preciso.  <br><br><strong>Dica </strong><br>Mantenha a pressão uniforme e rítmica. Essa técnica proporciona uma sensação de abraço, suave, quente e envolvente. Ela deve se entregar completamente, sem se encolher. <br><br><strong> Não faça: </strong><br> Não pressione com muita força nem tenha pressa. Mantenha os dedos relaxados e evite tocar perto da entrada da vagina dela. O objetivo são ondas suaves, não queimaduras por atrito. <br><br><strong> O truque: </strong><br>  A negação do toque final. O que a deixa louca é saber que você poderia tocar onde ela mais quer, mas escolhe não fazer isso ainda. Ao mantê-la nesse deslizar provocante, você cria uma tensão incontrolável. Quando você finalmente decidir focar no clitóris, ele não estará apenas pronto; estará pulsante, faminto e supersensível."},"category": "orgasms"},
+            {"id": 175,"title": "A Pressão de Pulso","image": "https://i.postimg.cc/3Jm933HN/Apressao.jpg","description": "Essa técnica é focada na dupla estimulação, uma massagem no clitóris que a atinge por dentro e por fora ao mesmo tempo. Perfeita quando ela está de bruços e você controla tanto a profundidade quanto o ritmo.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br> Deslize o polegar para dentro e pressione para cima, estimulando o ponto G, enquanto o dedo indicador estimula o clitóris com movimentos pulsantes e lentos. Sincronize os dois movimentos, pressione e solte, pressione e solte, até que ela comece a se mover junto com você. <br><br><strong>Dica </strong><br>Sinta a pulsação dela por dentro e junte seus dedos junto com ela. Quando o coração dela acelerar, aperte esse ritmo; você fará o corpo dela vibrar como se estivesse no controle. <br><br><strong> Não faça: </strong><br> Não estimule os dois ao mesmo tempo. Alterne. Dentro, ejacule, acaricie. Repita. O prazer imprevisível aumenta a dopamina e a leva ao clímax mais rapidamente."},"category": "orgasms"},
+            {"id": 176,"title": "O Sapateador","image": "https://i.postimg.cc/bvC9mJQy/Sapateando.jpg","description": "Se você sempre quis fazer o clitóris dela vibrar no ritmo dos seus dedos, esta é a sua chance. Foi especialmente desenvolvido para transformar leves toques em pulsos elétricos que despertam cada centímetro da vagina dela.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br> Use um ou dois dedos para dar leves toques rítmicos no clitóris dela ou no capuz acima dele . Alterne o ritmo, toques lentos, movimentos rápidos e depois volte aos toques lentos, para mantê-la curiosa e com o corpo implorando. <br><br><strong>Dica </strong><br>Experimente com o ritmo. Dê leves toques quando ela estiver desejando intensidade ou deslize o dedo suavemente por toda a área quando ela estiver sensível; é uma sensação boa garantida que ela não vai perder. <br><br><strong> Não faça: </strong><br> Não dê leves toques com a ponta do dedo. Use a almofada carnuda logo abaixo. Esse tecido macio absorve o impacto e transforma a força da percussão em ondas que ela sente na pélvis, e não apenas no clitóris."},"category": "orgasms"},
+            {"id": 177,"title": "A Rotação dos Nós dos Dedos","image": "https://i.postimg.cc/9QcPVTb5/Deslizando.jpg","description": "Chegou a hora de usar essa articulação . Ela é mais firme que a ponta de um dedo, mas ainda suave o suficiente para estimular o clitóris dela até um prazer profundo e pulsante. Pense nisso como um movimento de massagem feito para precisão e controle.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br> Curve o dedo levemente para que a articulação do meio fique para fora. Lubrifique-o, coloque-o contra o clitóris dela e faça pequenos círculos ou movimentos lentos de cima para baixo, como se estivesse amassando, não cutucando. <br><br><strong>Dica </strong><br>Adicione movimentos de fricção lentos enquanto rola para uma estimulação mais profunda. Ajuste a pressão de acordo com a reação dela, começando suavemente e ficando mais firme quando ela começar a resistir. <br><br><strong> Não faça: </strong><br>Não use o osso. Flexione o dedo para que a pele se mova a cada movimento. Uma intensidade amortecida permite que ela a suporte por mais tempo."},"category": "orgasms"},
+            {"id": 178,"title": "O Aperto Aveludado","image": "https://i.postimg.cc/nVXq3YS2/OAPERO.jpg","description": "Essa técnica é toda sobre controle e sutileza , uma massagem lenta no clitóris que parece um luxo, não um trabalho árduo. Imagine que você está segurando o prazer dela entre seus dedos.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br Aperte suavemente o clitóris dela entre o polegar e o indicador, através do capuz. Mantenha a pressão por um segundo e depois solte. Adicione um leve movimento de rolamento para aumentar a tensão e o relaxamento.  <br><br><strong>Dica </strong><br>Experimente isso quando ela estiver perto do orgasmo. Pressão constante em vez de movimentos bruscos pode levá-la ao clímax. <br><br><strong> Não: </strong><br> aperte pelas laterais. A compressão de cima para baixo atinge o tecido erétil profundo. Ela vai se contrair contra seus dedos em vez de se encolher."},"category": "orgasms"},
+            {"id": 179,"title": "A Ondulação Radiante","image": "https://i.postimg.cc/9MJ1ymMF/Apososos.jpg","description": "Se o mundo da massagem clitoriana tivesse um grande final, seria este. Imagine transformar seus dedos em um vibrador vivo : ritmo constante, prazer contínuo e ondas imparáveis.<br><br>","info": {"Dica:": "<strong> Como fazer: </strong><br> Toque rapidamente o clitóris dela com os dedos indicador, médio e anelar, como um suave trinado de piano. Cada dedo toca o clitóris assim que o anterior se levanta, criando um efeito ondulatório contínuo. Mantenha os movimentos leves, use lubrificante e faça tudo ritmicamente. <br><br><strong>Dica </strong><br>Use rajadas curtas e intensas quando ela já estiver perto. Este é o seu golpe final, não o seu aquecimento. <br><br><strong> Não faça isso: </strong><br> Não toque em ordem. Comece pelo indicador, anelar e, por último, pelo médio. A sequência é aleatória. Um ritmo previsível a deixa insensível. Um ritmo aleatório a força a sentir cada toque. É assim que uma ondulação se transforma em um terremoto."},"category": "orgasms"},
+            {"id": 180,"title": "Use brinquedos sexuais para aumentar a precisão e a pressão","image": "https://i.postimg.cc/5Nv7RMKP/Usebrique.jpg","description": "Às vezes, o melhor aliado numa massagem clitoriana não é outra mão, mas sim um brinquedo sexual que nunca perde o ritmo ou a resistência.<br><br>","info": {"Dica:": "<strong> Vibrador tipo bala</strong><br>  Segure-o no clitóris dela durante as preliminares ou em suas posições sexuais favoritas para um prazer preciso.<br><br><strong>Brinquedo de sucção a ar</strong><br> Deixe-o sugar e pulsar o clitóris dela como se estivesse sendo beijado repetidamente.<br><br><strong>Massageador tipo varinha </strong><br> Deslize-o sobre a vulva dela para vibrações profundas e intensas que ela sentirá até nos dedos dos pés.<br><br><strong>Vibrador em formato de coelho </strong><br> Estimula o ponto G e o clitóris simultaneamente, proporcionando um orgasmo completo.<br><br><strong>Vibrador de pedra ou de palma </strong><br> Passe-o sobre o clitóris dela em movimentos circulares suaves para uma estimulação lenta e provocante."},"category": "orgasms"},
+            {"id": 201,"title": "Posição de abertura da porta – Abraço sentado","image": "https://i.postimg.cc/9QbCTyZJ/Balanco.jpg","description": "Experimente a posição de abraço sentado quando quiser que sua dama fique suspensa e totalmente à sua mercê, sem que você precise fazer o esforço de segurá-la. Ela se acomoda nas tiras do balanço, de frente para a porta, com as patas levantadas do chão. Você entra por trás, segura os quadris dela para guiar o ritmo e a impulsiona, enquanto o balanço sustenta todo o peso dela, permitindo que você foque apenas na profundidade e na força do embate.<br><br>","info": {"Dica:": "<strong> Dedilhando para mais penetração: </strong><br>Para potencializar essa ação e alcançar uma penetração devastadora, use o movimento de dedilhando sincronizado com o vai e vem do balanço, estimulando 3 pontos estratégicos ao mesmo tempo<br><br><strong>O Clitório: </strong><br>  Toques rápidos e circulares com o polegar. <br><br><strong>A Entrada da Vagina: : </strong><br>  O dedo indicador deslizando na base do pênis enquanto penetra, aumentando a sensação de espessaria;<br><br><strong>O Ponto G (Interno): </strong><br>  Com o dedo médio curvado para cima, fazendo o movimento de 'vem cá' no ritmo exato do balanço. Essa tríplice estimulação faz com que os músculos da cachorrinha relaxem e se contraiam de puro prazer, 'sugando' você para dentro e garantindo uma penetração muito mais profunda e intensa."},"category": "swing"},
+            {"id": 221,"title": "69","image": "https://i.postimg.cc/MGdVGWwL/Balanco21.jpg","description": "Chega de torcer o pescoço até doer ou segurar o peso do corpo com os braços trêmulos. No 69 de balanço, a física finalmente entrega o prazer que essa posição sempre prometeu. Ela se reclina de costas no tecido, flutuando, enquanto você se posiciona por cima dela, apoiando parte do seu peso nas próprias tiras do equipamento. O resultado é uma estabilidade absoluta: vocês dois ficam leves, firmes e perfeitamente encaixados, sem que nenhum de vocês precisa parar no meio do caminho por causa de cãibra ou fadiga. É a equação perfeita do prazer: sexo oral somado à suspensão desbloqueia a altura exata do rosto, preserva toda a sua resistência e multiplica os orgasmos. Você comanda os movimentos da língua com precisão milimétrica enquanto o balanço cuida de toda a estrutura pesada. Depois de ter 'alimentado' o prazer dela até o limite, agora é a sua vez de fechar os olhos e receber.<br><br>","info": {"Dica:": "<strong> Ouro puro: </strong><br>O maior erro no 69 de balanço é deixar o equipamento balançar livremente, pois isso tira o foco da boca de vocês dois. A solução é usar as tiras como alavanca: segure firmemente a parte de cima do balanço com as mãos e trave o movimento com a força dos braços. Essa estabilidade extra permite que ela chupe com mais afinco e que você lamba sem perder o ritmo, criando um ciclo de prazer ininterrupto"},"category": "swing"}
+        ];
+
+        const gameColors = [
+            { name: 'Carvão', hex: '#4A4A4A' },
+            { name: 'Ardósia', hex: '#7A8B99' },
+            { name: 'Sálvia', hex: '#8FA88B' },
+            { name: 'Teal', hex: '#5E9E9E' },
+            { name: 'Lavanda', hex: '#A88BBF' },
+            { name: 'Coral', hex: '#E0918F' },
+            { name: 'Rosa', hex: '#D4A5A5' },
+            { name: 'Champagnne', hex: '#D4B483' }
+        ];
+
+        // Cores "Pegadinha" - Fora do tom para confundir
+        const distractorColors = [
+            { name: 'Fake1', hex: '#8A8A8A' }, // Cinza Médio
+            { name: 'Fake2', hex: '#7D9A82' }, // Verde Morto
+            { name: 'Fake3', hex: '#8B9DB5' }, // Azul Frio
+            { name: 'Fake4', hex: '#9B7A94' }, // Roxo Suave
+            { name: 'Fake5', hex: '#C47265' }, // Terracota
+            { name: 'Fake6', hex: '#C8AD7F' }, // Areia
+            { name: 'Fake7', hex: '#8B6A50' }, // Marrom Claro
+            { name: 'Fake8', hex: '#A0B0C0' }, // Gelo
+            { name: 'Fake9', hex: '#7A7A50' }, // Oliva
+            { name: 'Fake10', hex: '#CC7722' } // Laranja
+        ];
+
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.getElementById('labyrinth-svg');
+        const ballsArea = document.getElementById('balls-area');
+        const timerEl = document.getElementById('timer');
+        const scoreEl = document.getElementById('score');
+        const startBtn = document.getElementById('start-btn');
+
+        const potConfigs = [
+            { name: 'Carvão', cx: 120, cy: 80 },
+            { name: 'Ardósia', cx: 680, cy: 80 },
+            { name: 'Sálvia', cx: 60, cy: 300 },
+            { name: 'Teal', cx: 740, cy: 300 },
+            { name: 'Lavanda', cx: 200, cy: 540 },
+            { name: 'Coral', cx: 600, cy: 540 },
+            { name: 'Rosa', cx: 400, cy: 60 },
+            { name: 'Champagnne', cx: 400, cy: 540 }
+        ];
+
+        const mazeData = [
+            { d: "M400,300 C350,300 250,250 200,250 C150,250 120,180 120,80", color: 'Carvão' },
+            { d: "M400,300 C450,300 550,250 600,250 C650,250 680,180 680,80", color: 'Ardósia' },
+            { d: "M400,300 C300,300 200,350 150,350 C100,350 60,350 60,300", color: 'Sálvia' },
+            { d: "M400,300 C500,300 600,350 650,350 C700,350 740,350 740,300", color: 'Teal' },
+            { d: "M400,300 C350,350 300,400 250,450 C200,500 200,540 200,540", color: 'Lavanda' },
+            { d: "M400,300 C450,350 500,400 550,450 C600,500 600,540 600,540", color: 'Coral' },
+            { d: "M400,300 C400,250 400,200 400,150 C400,100 400,60 400,60", color: 'Rosa' },
+            { d: "M400,300 C400,350 400,400 400,450 C400,500 400,540 400,540", color: 'Champagnne' },
+            "M200,250 C200,200 250,150 300,150 C350,150 380,120 400,60",
+            "M600,250 C600,200 550,150 500,150 C450,150 420,120 400,60",
+            "M150,350 C100,350 80,400 80,450 C80,500 120,540 200,540",
+            "M650,350 C700,350 720,400 720,450 C720,500 680,540 600,540",
+            "M300,150 C250,150 200,100 120,80",
+            "M500,150 C550,150 600,100 680,80",
+            "M250,450 C300,450 350,500 400,540",
+            "M550,450 C500,450 450,500 400,540"
+        ];
+
+        let isPlaying = false;
+        let currentRoundColors = [];
+        let ballsPlacedThisRound = 0;
+        let selectedBall = null;
+        let timerInterval = null;
+        let timeLeft = 20;
+
+        function initLabyrinth() {
+            svg.innerHTML = '';
+            const defs = document.createElementNS(svgNS, 'defs');
+            defs.innerHTML = `<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#f0f0f0" stroke-width="1"/></pattern>`;
+            svg.appendChild(defs);
+            
+            const rect = document.createElementNS(svgNS, 'rect');
+            rect.setAttribute('width', '100%'); rect.setAttribute('height', '100%'); rect.setAttribute('fill', 'url(#grid)');
+            svg.appendChild(rect);
+
+            mazeData.forEach(data => {
+                const path = document.createElementNS(svgNS, 'path');
+                path.setAttribute('d', typeof data === 'string' ? data : data.d);
+                path.setAttribute('class', 'maze-path');
+                if(typeof data === 'object' && data.color) {
+                    path.setAttribute('id', `path-${data.color}`);
+                    path.style.strokeWidth = '12'; path.style.stroke = '#E8E8E8';
+                } else {
+                    path.style.strokeDasharray = '10, 10';
+                }
+                svg.appendChild(path);
+            });
+
+            const center = document.createElementNS(svgNS, 'circle');
+            center.setAttribute('cx', 400); center.setAttribute('cy', 300); center.setAttribute('r', 15);
+            center.setAttribute('fill', '#2C2C2C');
+            svg.appendChild(center);
+
+            potConfigs.forEach(pot => {
+                const colorObj = gameColors.find(c => c.name === pot.name);
+                const outer = document.createElementNS(svgNS, 'circle');
+                outer.setAttribute('cx', pot.cx); outer.setAttribute('cy', pot.cy); outer.setAttribute('r', 30);
+                outer.setAttribute('stroke', colorObj.hex); outer.setAttribute('class', 'pot-outline');
+                outer.dataset.color = pot.name;
+                svg.appendChild(outer);
+
+                const text = document.createElementNS(svgNS, 'text');
+                text.setAttribute('x', pot.cx); text.setAttribute('y', pot.cy + 45);
+                text.setAttribute('class', 'pot-label'); text.innerText = pot.name;
+                svg.appendChild(text);
+
+                createDropZone(pot.cx, pot.cy, pot.name);
+            });
+        }
+
+        function createDropZone(cx, cy, colorName) {
+            const oldZone = document.querySelector(`.drop-zone[data-color="${colorName}"]`);
+            if(oldZone) oldZone.remove();
+
+            const zone = document.createElement('div');
+            zone.className = 'drop-zone'; zone.dataset.color = colorName;
+            const pctX = (cx / 800) * 100; const pctY = (cy / 600) * 100;
+            zone.style.left = `${pctX}%`; zone.style.top = `${pctY}%`;
+            zone.style.transform = 'translate(-50%, -50%)';
+            zone.style.width = '60px'; zone.style.height = '60px';
+
+            zone.addEventListener('dragover', e => e.preventDefault());
+            zone.addEventListener('dragenter', dragEnter);
+            zone.addEventListener('dragleave', dragLeave);
+            zone.addEventListener('drop', drop);
+            zone.addEventListener('click', placeBallClick);
+
+            document.getElementById('game-container').querySelector('div').appendChild(zone);
+        }
+
+        function startRound() {
+            if(isPlaying) return;
+            isPlaying = true;
+            ballsPlacedThisRound = 0;
+            scoreEl.innerText = ballsPlacedThisRound;
+            ballsArea.innerHTML = '';
+            startBtn.innerText = "MEMORIZE!";
+            startBtn.style.backgroundColor = '#2C2C2C';
+            startBtn.style.animation = 'none';
+            
+            const shuffled = [...gameColors].sort(() => 0.5 - Math.random());
+            currentRoundColors = shuffled.slice(0, 4);
+
+            currentRoundColors.forEach(c => {
+                const path = document.getElementById(`path-${c.name}`);
+                const potCircle = svg.querySelector(`.pot-outline[data-color="${c.name}"]`);
+                if(path) { path.style.stroke = c.hex; path.style.strokeWidth = '16'; }
+                if(potCircle) { potCircle.style.fill = c.hex; potCircle.style.opacity = 0.5; }
+            });
+
+            setTimeout(() => {
+                currentRoundColors.forEach(c => {
+                    const path = document.getElementById(`path-${c.name}`);
+                    const potCircle = svg.querySelector(`.pot-outline[data-color="${c.name}"]`);
+                    if(path) { path.style.stroke = '#E8E8E8'; path.style.strokeWidth = '12'; }
+                    if(potCircle) { potCircle.style.fill = '#FFFFFF'; potCircle.style.opacity = 1; }
+                });
+                
+                startBtn.innerText = "Tempo Rodando...";
+                startBtn.disabled = true;
+                startBtn.style.backgroundColor = '#ccc';
+                
+                spawnBalls();
+                startTimer();
+            }, 2500);
+        }
+
+        function createBallElement(name, hex) {
+            const ball = document.createElement('div');
+            ball.className = 'ball'; ball.dataset.color = name;
+            ball.style.backgroundColor = hex;
+            ball.draggable = true;
+            ball.addEventListener('dragstart', dragStart);
+            ball.addEventListener('dragend', dragEnd);
+            ball.addEventListener('click', selectBall);
+            return ball;
+        }
+
+        function spawnBalls() {
+            // 1. Cria as 4 bolinhas corretas
+            currentRoundColors.forEach(c => {
+                ballsArea.appendChild(createBallElement(c.name, c.hex));
+            });
+
+            // 2. Adiciona 10 bolinhas falsas/pegadinha para confundir
+            const shuffledDistractors = [...distractorColors].sort(() => 0.5 - Math.random());
+            for(let i = 0; i < 10; i++) {
+                const distColor = shuffledDistractors[i % shuffledDistractors.length];
+                ballsArea.appendChild(createBallElement(distColor.name, distColor.hex));
+            }
+
+            // 3. Embaralha todas as 14 bolinhas visualmente no DOM
+            Array.from(ballsArea.children).sort(() => 0.5 - Math.random()).forEach(ball => ballsArea.appendChild(ball));
+        }
+
+        function startTimer() {
+            timeLeft = 20;
+            timerEl.innerText = timeLeft;
+            timerEl.classList.remove('urgent');
+            
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerEl.innerText = timeLeft;
+                if(timeLeft <= 5) timerEl.classList.add('urgent');
+                if(timeLeft <= 0) endRound(false);
+            }, 1000);
+        }
+
+        function dragStart(e) {
+            if(!isPlaying) return;
+            e.dataTransfer.setData('text/plain', e.target.dataset.color);
+            e.target.classList.add('dragging');
+            selectedBall = e.target;
+        }
+        function dragEnd(e) {
+            e.target.classList.remove('dragging');
+            document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('highlight', 'wrong'));
+        }
+        function dragEnter(e) {
+            e.preventDefault();
+            if(!isPlaying || !selectedBall) return;
+            const zone = e.currentTarget;
+            if(zone.dataset.color === selectedBall.dataset.color) {
+                zone.classList.add('highlight');
+            } else {
+                zone.classList.add('wrong');
+            }
+        }
+        function dragLeave(e) { e.currentTarget.classList.remove('highlight', 'wrong'); }
+
+        function drop(e) {
+            e.preventDefault();
+            if(!isPlaying) return;
+            const zone = e.currentTarget; zone.classList.remove('highlight', 'wrong');
+            const ballColor = e.dataTransfer.getData('text/plain');
+            
+            // Se a cor da bolinha combinar com o pote E for uma das 4 cores da rodada
+            if(ballColor === zone.dataset.color && currentRoundColors.find(c => c.name === ballColor)) {
+                successDrop(selectedBall, zone);
+            } else {
+                failDrop(zone);
+            }
+            selectedBall = null;
+        }
+
+        function selectBall(e) {
+            if(!isPlaying) return;
+            if(selectedBall) selectedBall.classList.remove('selected');
+            if(selectedBall === e.target) { selectedBall = null; return; }
+            selectedBall = e.target; selectedBall.classList.add('selected');
+        }
+
+        function placeBallClick(e) {
+            if(!isPlaying || !selectedBall) return;
+            const zone = e.currentTarget;
+            // Se a cor da bolinha combinar com o pote E for uma das 4 cores da rodada
+            if(selectedBall.dataset.color === zone.dataset.color && currentRoundColors.find(c => c.name === selectedBall.dataset.color)) {
+                successDrop(selectedBall, zone);
+            } else {
+                failDrop(zone);
+            }
+            selectedBall.classList.remove('selected'); selectedBall = null;
+        }
+
+        function successDrop(ball, zone) {
+            const colorName = ball.dataset.color;
+            const colorObj = gameColors.find(c => c.name === colorName);
+            
+            ball.classList.add('placed'); ball.draggable = false;
+            
+            const potData = potConfigs.find(p => p.name === colorName);
+            const svgBall = document.createElementNS(svgNS, 'circle');
+            svgBall.setAttribute('cx', potData.cx + (Math.random() * 10 - 5));
+            svgBall.setAttribute('cy', potData.cy + (Math.random() * 10 - 5));
+            svgBall.setAttribute('r', 8); svgBall.setAttribute('fill', colorObj.hex);
+            svgBall.setAttribute('class', 'pot-inner-ball'); svg.appendChild(svgBall);
+
+            const activePath = document.getElementById(`path-${colorName}`);
+            if(activePath) {
+                activePath.style.stroke = colorObj.hex; activePath.style.strokeWidth = '14';
+                setTimeout(() => { activePath.style.stroke = '#E8E8E8'; activePath.style.strokeWidth = '12'; }, 600);
+            }
+
+            ballsPlacedThisRound++; scoreEl.innerText = ballsPlacedThisRound;
+            currentRoundColors = currentRoundColors.filter(c => c.name !== colorName);
+
+            if(ballsPlacedThisRound === 4) endRound(true);
+        }
+
+        function failDrop(zone) {
+            const svgEl = document.getElementById('labyrinth-svg');
+            svgEl.classList.add('shake'); zone.classList.add('wrong');
+            setTimeout(() => { svgEl.classList.remove('shake'); zone.classList.remove('wrong'); }, 500);
+        }
+
+        function endRound(won) {
+            clearInterval(timerInterval);
+            isPlaying = false;
+            timerEl.classList.remove('urgent');
+            startBtn.disabled = false;
+            startBtn.style.backgroundColor = '';
+            startBtn.style.animation = ''; 
+
+            if(won) {
+                startBtn.innerText = "INICIAR RODADA";
+                showReward();
+            } else {
+                startBtn.innerText = "TENTAR NOVAMENTE";
+                ballsArea.innerHTML = '<p style="color: #D9534F; font-family: \'Segoe UI\', sans-serif; font-size: 0.9rem; font-weight: bold;">Tempo esgotado! Cuidado com as cores falsas.</p>';
+                currentRoundColors = [];
+            }
+        }
+
+        function showReward() {
+            createConfetti();
+            const randomCard = cardsData[Math.floor(Math.random() * cardsData.length)];
+            document.getElementById('card-img').src = randomCard.image;
+            document.getElementById('card-title').innerText = randomCard.title;
+            document.getElementById('card-desc').innerHTML = randomCard.description;
+            let infoHtml = '';
+            if(randomCard.info) {
+                for (const key in randomCard.info) { if (randomCard.info.hasOwnProperty(key)) { infoHtml += `<strong>${key}</strong> ${randomCard.info[key]}<br><br>`; } }
+            }
+            document.getElementById('card-info').innerHTML = infoHtml;
+            document.getElementById('modal-overlay').classList.add('active');
+        }
+
+        function createConfetti() {
+            const container = document.getElementById('confetti-container');
+            const colors = ['#4A4A4A', '#7A8B99', '#8FA88B', '#D4B483', '#E0918F', '#A88BBF'];
+            for(let i=0; i<60; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.width = Math.random() * 10 + 5 + 'px'; confetti.style.height = Math.random() * 10 + 5 + 'px';
+                confetti.style.animationDuration = Math.random() * 2 + 2 + 's';
+                container.appendChild(confetti);
+                setTimeout(() => confetti.remove(), 4000);
+            }
+        }
+
+        startBtn.addEventListener('click', () => {
+            svg.querySelectorAll('.pot-inner-ball').forEach(b => b.remove());
+            startRound();
+        });
+
+        document.getElementById('close-modal').addEventListener('click', () => {
+            document.getElementById('modal-overlay').classList.remove('active');
+            ballsArea.innerHTML = '';
+            scoreEl.innerText = '0';
+        });
+
+        initLabyrinth();
+    </script>
+</body>
+</html>
